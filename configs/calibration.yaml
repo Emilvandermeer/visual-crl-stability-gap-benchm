@@ -1,0 +1,99 @@
+# Phase 1B: zero-shot dissimilarity calibration D(m).
+
+m_grid:
+  state: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+  # Pixel policies lose most of their return below m = 0.1, so that range is resolved more finely.
+  pixels: [0.0, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+targets: [0.25, 0.5, 0.75, 1.0]
+n_ref_seeds: 3
+n_eval_episodes: 20
+n_random_episodes: 100          # episodes behind R_rand
+bootstrap_samples: 10000
+shift_seed: 0                   # texture / permutation / noise seed, shared by all policies
+
+# Training keeps the checkpoint with the best selection return (reset seeds disjoint from the
+# calibration seeds) and stops early once `stop_return` is met `stop_patience` times in a row.
+selection:
+  eval_every: 10000             # env steps
+  n_episodes: 10
+  stop_patience: 3
+
+reference:
+  cartpole:
+    state:
+      total_steps: 100000
+      stop_return: 500
+      dqn: &cartpole_state
+        policy: MlpPolicy
+        learning_rate: 0.0023
+        batch_size: 64
+        buffer_size: 100000
+        learning_starts: 1000
+        target_update_interval: 10
+        train_freq: 256
+        gradient_steps: 128
+        exploration_fraction: 0.16
+        exploration_final_eps: 0.04
+        gamma: 0.99
+        policy_kwargs: {net_arch: [256, 256]}
+    pixels:
+      total_steps: 300000
+      stop_return: 490
+      dqn:
+        policy: CnnPolicy
+        learning_rate: {start: 0.00025, end: 0.00002}   # linear decay over total_steps
+        batch_size: 128
+        buffer_size: 100000
+        learning_starts: 5000
+        target_update_interval: 2000
+        train_freq: 4
+        gradient_steps: 1
+        exploration_fraction: 0.1
+        exploration_final_eps: 0.02
+        gamma: 0.99
+        n_steps: 3
+  acrobot:
+    state:
+      total_steps: 150000
+      stop_return: -85
+      dqn: &acrobot_state
+        policy: MlpPolicy
+        learning_rate: 0.00063
+        batch_size: 128
+        buffer_size: 50000
+        learning_starts: 1000
+        target_update_interval: 250
+        train_freq: 4
+        gradient_steps: -1
+        exploration_fraction: 0.12
+        exploration_final_eps: 0.1
+        gamma: 0.99
+        policy_kwargs: {net_arch: [256, 256]}
+    pixels:
+      total_steps: 300000
+      stop_return: -85
+      training_reward: goal       # 1 at the goal, 0 otherwise; evaluation keeps the env reward
+      dqn:
+        policy: CnnPolicy
+        learning_rate: {start: 0.00025, end: 0.00002}
+        batch_size: 128
+        buffer_size: 100000
+        learning_starts: 5000
+        target_update_interval: 2000
+        train_freq: 4
+        gradient_steps: 1
+        exploration_fraction: 0.2
+        exploration_final_eps: 0.05
+        gamma: 0.99
+        n_steps: 3
+  lunarlander:
+    state:
+      total_steps: 300000
+      stop_return: 250
+      dqn:
+        <<: *acrobot_state
+
+# Overrides applied by --quick.
+quick:
+  n_ref_seeds: 1
+  n_eval_episodes: 8

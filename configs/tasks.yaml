@@ -1,0 +1,90 @@
+# Per-task defaults. Shift ranges are STARTING VALUES: Phase 1B calibrates how severe they are.
+# Every shift parameter is the value reached at effective strength a = lambda * m = 1.
+
+defaults:
+  frame_size: [84, 84]        # (height, width) of the agent's frame, pixels
+  frame_stack: 3              # velocities are invisible in a single frame
+  action_repeat: 1            # env steps per agent step
+  palette: saturated          # 'saturated' | 'stock'
+  shifts:
+    observation_hue:
+      max_angle_deg: 180.0    # rotation about the gray axis
+    frame_rotation:
+      max_angle_deg: 180.0
+    patch_shuffle:
+      grid: 12                # 12 x 12 patches of 7 px at 84 x 84
+    background:
+      n_waves: 5              # plane waves per colour channel of the procedural texture
+      period: 128             # length of the looping "video", agent steps
+      low: 30                 # texture intensity range, 0-255 units
+      high: 225
+    camera:
+      scale: 0.3              # zoom-in: s = 1 + scale * a
+      rotation_deg: 30.0
+      translation: 0.15       # rightward, fraction of frame width
+    lighting:
+      contrast: 0.8           # gamma = 1 - contrast * a
+      brightness: 76.0        # 0-255 units
+      noise_std: 51.0         # 0-255 units
+    # Not calibrated yet.
+    brightness_dark:
+      strength: 0.85          # fraction of the way to black
+    brightness_light:
+      strength: 0.85          # fraction of the way to white
+    resolution:
+      max_factor: 8.0         # fewer pixels per side: 84 -> 84 / max_factor ** a
+
+# Physics: p_new = p_old * (1 + m * delta_max * sign). `default` lists the parameters (and signs)
+# scaled together by shift_type='physics'; `groups` are one-at-a-time variants.
+# Signs were fixed before any calibration run.
+tasks:
+  cartpole:
+    env_id: CartPole-v1
+    # At 50 decisions/s the pole moves less than a pixel per frame; 25/s makes motion visible.
+    action_repeat: 2
+    max_return: 500
+    gate: 475
+    gallery: {warmup_steps: 59}
+    physics:
+      delta_max: 0.5
+      default: {masscart: 1, masspole: 1, length: 1, force_mag: -1, gravity: 1}
+      groups:
+        mass: {masscart: 1, masspole: 1}
+        length: {length: 1}
+        force: {force_mag: -1}
+        gravity: {gravity: 1}
+
+  acrobot:
+    env_id: Acrobot-v1
+    # Holding each action for 2 steps makes random play reach the goal about 20x more often.
+    action_repeat: 2
+    max_return: 0
+    gate: -100
+    gallery: {warmup_steps: 30}
+    physics:
+      delta_max: 0.5
+      # No joint damping exists in Gymnasium's Acrobot, so it is not listed.
+      default: {LINK_MASS_1: 1, LINK_MASS_2: 1, LINK_LENGTH_1: 1, LINK_LENGTH_2: 1, gravity: 1}
+      groups:
+        mass: {LINK_MASS_1: 1, LINK_MASS_2: 1}
+        length: {LINK_LENGTH_1: 1, LINK_LENGTH_2: 1}
+        gravity: {gravity: 1}
+
+  lunarlander:
+    env_id: LunarLander-v3
+    max_return: 300           # approximate: the env has no hard upper bound
+    gate: 200
+    gallery: {warmup_steps: 52}
+    physics:
+      delta_max: 0.5
+      # Weaker gravity AND weaker engines. With delta = 0.5, gravity = -15 or main engine = 6.5
+      # on their own cannot be landed even by Gymnasium's heuristic controller, so D would
+      # measure impossibility; this combination stays landable.
+      default: {gravity: -1, main_engine_power: -1, side_engine_power: -1}
+      groups:
+        gravity: {gravity: -1}
+        engines: {main_engine_power: 1, side_engine_power: 1}
+        # Wind is off in the stock env (p_old = 0), so the relative rule cannot apply to it:
+        # it is ADDITIVE, strength = m * max, and excluded from the relative norm.
+        wind: {wind_power: 1, turbulence_power: 1}
+      additive: {wind_power: 15.0, turbulence_power: 1.5}
